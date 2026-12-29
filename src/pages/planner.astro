@@ -1,0 +1,37 @@
+---
+export const prerender = true;
+import Layout from "../layouts/Layout.astro";
+import "../styles/planner.css";
+const sections = ["Day", "Week", "Month", "Year", "Goals", "Notes", "Money", "Travel", "Wishlist", "Photos", "Records"];
+---
+<Layout title="Planner" description="Your private Kortex planner.">
+  <main class="wrap planner" data-pagefind-ignore>
+    <div class="planner-heading">
+      <div>
+        <span class="planner-overline">KORTEX / PRIVATE WORKSPACE</span>
+        <h1>Planner</h1>
+        <p>Make room for what matters, one day at a time.</p>
+      </div>
+      <div class="planner-actions">
+        <button id="planner-reload" type="button" class="btn sm">Reload</button>
+        <button id="planner-export" type="button" class="btn sm" disabled>Export JSON</button>
+        <button id="planner-save" type="button" class="btn primary" disabled>Save changes</button>
+      </div>
+    </div>
+    <div class="planner-status" role="status" id="planner-status">Opening private planner…</div>
+    <noscript>Enable JavaScript to load your private planner.</noscript>
+    <div id="planner-workspace" hidden>
+      <nav class="planner-nav" aria-label="Planner sections">
+        {sections.map((section) => <button type="button" data-planner-tab={section}>{section}</button>)}
+      </nav>
+      <div class="planner-toolbar">
+        <label>Planning date <input type="date" id="planner-date" min="0001-01-01" max="9999-12-31" /></label>
+        <button type="button" class="btn sm" id="planner-today">Today</button>
+      </div>
+      <section id="planner-content" aria-label="Selected planner section"></section>
+    </div>
+  </main>
+  <script>
+    import "../planner/app.js";
+  </script>
+</Layout>
