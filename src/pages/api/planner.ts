@@ -1,8 +1,6 @@
 import type { APIRoute } from 'astro';
-import { getSession } from '../../lib/auth';
+import { plannerAccess, plannerRepo as repo } from '../../lib/planner-repo';
 
-const ownerId = 96012516;
-const repo = 'https://api.github.com/repos/curious04/focus-2027-data';
 const file = `${repo}/contents/planner.json`;
 const limit = 3_000_000;
 const reply = (value: unknown, status = 200) => Response.json(value, {
@@ -15,23 +13,13 @@ const documents = (value: unknown) =>
   record(value) && Object.values(value).every(record);
 
 const handle: APIRoute = async ({ cookies, request }) => {
-  const session = getSession(cookies);
-  if (!session || typeof session.token !== 'string')
-    return error('Sign in with GitHub to open your planner.', 401);
   const writing = request.method === 'PUT';
   if (writing && request.headers.get('origin') !== new URL(request.url).origin)
     return error('Save from the Kortex site.', 403);
-  const headers = { Authorization: `Bearer ${session.token}`, Accept: 'application/vnd.github+json' };
   try {
-    // Verify the token with GitHub rather than trusting identity fields in the cookie.
-    const identity = await fetch('https://api.github.com/user', { headers });
-    if (!identity.ok) return error('Could not verify GitHub sign-in.', identity.status === 401 ? 401 : 502);
-    if ((await identity.json()).id !== ownerId) return error('This planner is private.', 403);
-    const repository = await fetch(repo, { headers });
-    if (!repository.ok) return error('Private planner repository is unavailable. Check GitHub access.', 503);
-    const info = await repository.json();
-    if (info.private !== true || info.owner?.id !== ownerId)
-      return error('Storage must be a private repository owned by the planner owner.', 403);
+    const access = await plannerAccess(cookies);
+    if ('error' in access) return error(access.error, access.status);
+    const { headers } = access;
     if (!writing) {
       const read = await fetch(`${file}?ref=main`, { headers });
       if (!read.ok) return error('Could not load planner.json from private storage.', 502);

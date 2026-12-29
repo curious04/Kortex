@@ -1,8 +1,8 @@
 // Minimal service worker: caches the app shell so Kortex is installable
 // and reloads quickly. Doesn't attempt full offline note access, since
 // content lives on GitHub and needs a live network fetch anyway.
-const CACHE = 'kortex-shell-v1';
-const SHELL = ['/', '/favicon.svg', '/manifest.webmanifest'];
+const CACHE = 'kortex-shell-v2';
+const SHELL = ['/notes', '/favicon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

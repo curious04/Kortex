@@ -45,21 +45,21 @@ if (session && hasSharedPayload) {
         <h1>Saved ✅</h1>
         <p>{result.action === 'committed' ? 'Published directly to your Kortex.' : 'Submitted as a pull request for review.'}</p>
         {result.pr_url && <a class="btn" href={result.pr_url} target="_blank" rel="noopener">View pull request</a>}
-        <a class="btn primary" href="/">Go to Kortex</a>
+        <a class="btn primary" href="/notes">Go to Kortex</a>
       </div>
     )}
     {session && error && (
       <div class="share-card">
         <h1>Something went wrong</h1>
         <p>{error}</p>
-        <a class="btn" href="/">Go to Kortex</a>
+        <a class="btn" href="/notes">Go to Kortex</a>
       </div>
     )}
     {session && !hasSharedPayload && (
       <div class="share-card">
         <h1>Nothing shared</h1>
         <p>Use your phone's Share button and choose Kortex, or add content from the homepage.</p>
-        <a class="btn" href="/">Go to Kortex</a>
+        <a class="btn" href="/notes">Go to Kortex</a>
       </div>
     )}
   </section>

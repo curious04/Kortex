@@ -12,6 +12,16 @@ place. Dark, minimal, fast. Powered by GitHub as the database.
 
 ---
 
+## Planner
+
+`/` is a personal planner, visible only to the planner owner. The page itself is
+[Focus 2027 by @aiandashish](https://www.instagram.com/aiandashish/), stored as
+`app/planner.html` in the private `focus-2027-data` repository (not in this one).
+`public/planner-bridge.js` saves its records to `planner.json` there through
+`/api/planner`. The notes home page is at `/notes`.
+
+---
+
 ## Architecture
 
 ```

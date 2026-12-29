@@ -29,14 +29,14 @@ const ghOwner = SITE.github.owner;
   <body>
     <header class="site-header" data-pagefind-ignore>
       <div class="wrap">
-        <a class="brand" href="/">
+        <a class="brand" href="/notes">
           <img class="mark" src="/favicon.svg" alt="" />
           <span>Kortex</span>
           <span class="sep">/</span>
           <span class="sub">second brain</span>
         </a>
         <div class="header-spacer"></div>
-        <a class="btn sm" href="/planner" aria-current={Astro.url.pathname.replace(/\/$/, "") === "/planner" ? "page" : undefined}>Planner</a>
+        <a class="btn sm" href="/">Planner</a>
         <a class="btn sm ask-link" href="/ask">✨ <span class="ask-label">Ask AI</span></a>
         <nav class="header-nav" id="auth-area">
           <!-- Populated client-side via /api/auth/me to work with prerendered pages -->
