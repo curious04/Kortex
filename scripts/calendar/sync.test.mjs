@@ -26,7 +26,39 @@ test('create survives failed SHA write without a second insert, then no-op', asy
   assert.equal(await sync(store, api), false);
   assert.equal(inserts, 1);
   assert.deepEqual(saved, { notes: { pinned: true, concurrent: true }, events: { revision: 3, items: [
-    local({ colour: 'blue', googleId: `b${id.replaceAll('-', '')}`, googleEtag: '"1"' })] } });
+    local({ colour: 'blue', googleId: `b${id.replaceAll('-', '')}`, googleEtag: '"1"', block: saved.events.items[0].block })] },
+    'week-2026-12-28': saved['week-2026-12-28'] });
+});
+
+test('week blocks and Google events follow each other, with Google winning', async () => {
+  const week = 'week-2027-01-04';
+  let saved = { [week]: { b: [{ id: 'run', d: 0, s: 360, l: 45, t: 'Run', k: 1 }], note: 'keep' } }, remote = [], tag = 0;
+  const removed = [];
+  const save = g => { const next = { ...g, etag: `"${++tag}"` }; remote = [...remote.filter(x => x.id !== g.id), next]; return next; };
+  const api = { list: () => remote, get: key => remote.find(g => g.id === key), insert: save,
+    patch: (key, data) => save({ ...remote.find(g => g.id === key), ...data }),
+    remove: key => { removed.push(key); remote = remote.filter(g => g.id !== key); } };
+  const store = { read: () => ({ planner: structuredClone(saved), sha: 's' }), write: p => { saved = p; } };
+  const run = () => sync(store, api, 'Asia/Kolkata');
+
+  await run();
+  assert.equal(remote[0].start.dateTime, '2027-01-04T00:30:00.000Z');
+  assert.equal(await run(), false);
+
+  save({ id: 'g1', summary: 'Dentist', start: { dateTime: '2027-01-12T10:00:00+05:30' }, end: { dateTime: '2027-01-12T11:00:00+05:30' } });
+  save({ ...remote.find(g => g.summary === 'Run'), summary: 'Long run' });
+  saved[week].b[0].t = 'Local rename';
+  await run();
+  assert.deepEqual(saved[week], { b: [{ id: 'run', d: 0, s: 360, l: 45, t: 'Long run', k: 1 }], note: 'keep' });
+  const [dentist] = saved['week-2027-01-11'].b;
+  assert.deepEqual([dentist.t, dentist.d, dentist.s, dentist.l], ['Dentist', 1, 600, 60]);
+
+  delete saved['week-2027-01-11'];
+  saved[week].b = [];
+  await run();
+  assert.equal(removed.length, 1);
+  assert.deepEqual(remote.map(g => g.id), ['g1']);
+  assert.deepEqual(saved[week].b, []);
 });
 
 test('imports timed events once, ignores unsupported and cancelled events', async () => {

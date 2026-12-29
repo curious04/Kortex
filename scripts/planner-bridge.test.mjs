@@ -16,7 +16,7 @@ test('a conflicting save keeps newer records and reapplies only the edited one',
     return reply({ sha: String(++revision) });
   };
   const window = {}, document = { addEventListener() {}, getElementById: () => null };
-  vm.runInNewContext(source, { window, document, fetch, structuredClone });
+  vm.runInNewContext(source, { window, document, fetch, structuredClone, setTimeout });
   const db = await window.claude.use('db');
   const collection = db.collection('data/users/owner');
   const seen = await new Promise((resolve, reject) => collection.onSnapshot(resolve, reject));
@@ -29,4 +29,10 @@ test('a conflicting save keeps newer records and reapplies only the edited one',
   assert.deepEqual(stored, {
     setup: { name: 'B' }, events: { items: [] }, goals: { g: ['from another device'] }, notes: { n: [] },
   });
+
+  stored['week-2027-01-04'] = { b: [{ id: 'google' }] };
+  revision++;
+  await collection.doc('week-2027-01-04').set({ b: [{ id: 'mine' }] });
+  await collection.doc('week-2027-01-04').set({ b: [{ id: 'mine' }] });
+  assert.deepEqual(Array.from(stored['week-2027-01-04'].b, b => b.id), ['mine', 'google']);
 });

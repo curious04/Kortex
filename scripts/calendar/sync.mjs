@@ -136,10 +136,95 @@ export async function reconcile(planner, api) {
   if (result.length || planner.events?.items) (planner.events ??= {}).items = result;
 }
 
-export async function sync(store, calendar) {
+// Week blocks are what the planner page shows; events.items tracks their Google links.
+const minute = 60_000;
+const dayKey = ms => new Date(ms).toISOString().slice(0, 10);
+const wallClock = (ms, timeZone) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric',
+    month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(ms).map(x => [x.type, x.value]));
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute);
+};
+const instant = (wall, timeZone) => {
+  const guess = wall - (wallClock(wall, timeZone) - wall);
+  return wall - (wallClock(guess, timeZone) - guess);
+};
+
+function blockTimes(week, b, timeZone) {
+  const wall = Date.parse(`${week}T00:00:00Z`) + (b.d * 1440 + b.s) * minute;
+  const start = instant(wall, timeZone);
+  return { title: b.t, start: new Date(start).toISOString(), end: new Date(start + b.l * minute).toISOString() };
+}
+
+// Only events within one day, from 05:00 (where the week grid starts), can be shown as blocks.
+function blockPlace(e, timeZone) {
+  const start = wallClock(Date.parse(e.start), timeZone), length = Math.round((Date.parse(e.end) - Date.parse(e.start)) / minute);
+  const date = new Date(start), s = date.getUTCHours() * 60 + date.getUTCMinutes(), d = (date.getUTCDay() + 6) % 7;
+  if (s < 300 || length < 1 || s + length > 1440) return null;
+  return { week: dayKey(start - d * 1440 * minute), d, s, l: length };
+}
+
+const weekBlocks = planner => new Map(Object.entries(planner)
+  .filter(([key, doc]) => /^week-\d{4}-\d\d-\d\d$/.test(key) && Array.isArray(doc?.b))
+  .flatMap(([key, doc]) => doc.b
+    .filter(b => object(b) && typeof b.id === 'string' && typeof b.t === 'string' && [b.d, b.s, b.l].every(Number.isFinite) && b.l > 0)
+    .map(b => [`${key.slice(5)}/${b.id}`, b])));
+
+export function blocksToEvents(planner, timeZone) {
+  const blocks = weekBlocks(planner), items = planner.events?.items ?? [], known = new Set();
+  for (const e of items) {
+    if (!e.block) continue;
+    known.add(e.block);
+    const [week] = e.block.split('/'), b = blocks.get(e.block);
+    if (b) {
+      const next = blockTimes(week, b, timeZone);
+      if (e.deleted || e.title !== next.title || Date.parse(e.start) !== Date.parse(next.start) || Date.parse(e.end) !== Date.parse(next.end)) {
+        Object.assign(e, next, { dirty: true });
+        delete e.deleted;
+      }
+    } else if (Array.isArray(planner[`week-${week}`]?.b) && !e.deleted) {
+      // A missing week is not proof of deletion; a block removed from an existing week is.
+      Object.assign(e, { deleted: true, dirty: true });
+    }
+  }
+  for (const [ref, b] of blocks) {
+    if (!known.has(ref)) items.push({ id: randomUUID(), block: ref, ...blockTimes(ref.split('/')[0], b, timeZone) });
+  }
+  if (items.length) (planner.events ??= {}).items = items;
+}
+
+function eventsToBlocks(planner, before, timeZone) {
+  const blocks = weekBlocks(planner), items = planner.events?.items ?? [], kept = new Set(items);
+  const take = ref => {
+    const [week, id] = ref.split('/'), doc = planner[`week-${week}`];
+    const found = doc?.b?.find(b => b.id === id);
+    if (found) doc.b = doc.b.filter(b => b !== found);
+    return found;
+  };
+  for (const e of before) if (!kept.has(e) && e.block) take(e.block);
+  for (const e of items) {
+    if (e.deleted) continue;
+    const current = e.block && blocks.get(e.block);
+    if (current) {
+      const now = blockTimes(e.block.split('/')[0], current, timeZone);
+      if (now.title === e.title && Date.parse(now.start) === Date.parse(e.start) && Date.parse(now.end) === Date.parse(e.end)) continue;
+    }
+    const old = e.block ? take(e.block) : undefined, place = blockPlace(e, timeZone);
+    delete e.block;
+    if (!place) continue;
+    const { week, ...time } = place, id = old?.id ?? randomUUID().slice(0, 8);
+    const doc = planner[`week-${week}`] ??= {};
+    doc.b = [...(doc.b ?? []), { k: 4, ...old, ...time, id, t: e.title }];
+    e.block = `${week}/${id}`;
+  }
+}
+
+export async function sync(store, calendar, timeZone = 'Asia/Kolkata') {
   const { planner, sha } = await store.read();
   const before = JSON.stringify(planner);
+  blocksToEvents(planner, timeZone);
+  const held = [...(planner.events?.items ?? [])];
   await reconcile(planner, calendar);
+  eventsToBlocks(planner, held, timeZone);
   if (before === JSON.stringify(planner)) return false;
   await store.write(planner, sha);
   return true;
@@ -182,7 +267,7 @@ async function main(env) {
     body: new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET,
       refresh_token: env.GOOGLE_REFRESH_TOKEN, grant_type: 'refresh_token' }) });
   if (!auth.access_token) throw new Failure('Google OAuth access token');
-  const changed = await sync(githubStore(env.GITHUB_REPOSITORY, env.DATA_BRANCH, env.GITHUB_TOKEN), googleApi(env.GOOGLE_CALENDAR_ID, auth.access_token));
+  const changed = await sync(githubStore(env.GITHUB_REPOSITORY, env.DATA_BRANCH, env.GITHUB_TOKEN), googleApi(env.GOOGLE_CALENDAR_ID, auth.access_token), env.PLANNER_TIMEZONE || undefined);
   console.log(changed ? 'Planner updated.' : 'No planner changes.');
 }
 

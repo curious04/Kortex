@@ -1,6 +1,18 @@
 // Provides the `window.claude` storage the planner page expects, backed by /api/planner.
 (() => {
-  let data = {}, sha, listener, writes = 0, queue = Promise.resolve();
+  let data = {}, seen = {}, sha, listener, writes = 0, queue = Promise.resolve();
+
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+  // Keep week blocks that calendar sync added or removed since this page last loaded them.
+  function merge(id, mine) {
+    const base = seen[id]?.b ?? [], theirs = data[id]?.b;
+    if (!id.startsWith('week-') || !theirs || same(theirs, base)) return mine;
+    const had = new Set(base.map(x => x.id)), has = new Set(theirs.map(x => x.id));
+    const b = (mine.b ?? []).filter(x => has.has(x.id) || !had.has(x.id));
+    const used = new Set(b.map(x => x.id));
+    return { ...mine, b: [...b, ...theirs.filter(x => !had.has(x.id) && !used.has(x.id))] };
+  }
 
   const fail = code => Object.assign(new Error('Planner storage is unavailable'), { code });
 
@@ -43,22 +55,27 @@
 
   const load = async () => ({ data, sha } = await call('GET'));
 
-  const emit = () => listener?.({
-    metadata: { fromCache: false },
-    docs: Object.entries(data)
-      .filter(([id]) => id !== 'events')
-      .map(([id, value]) => ({ id, data: () => structuredClone(value) })),
-  });
+  const emit = () => {
+    seen = structuredClone(data);
+    listener?.({
+      metadata: { fromCache: false },
+      docs: Object.entries(data)
+        .filter(([id]) => id !== 'events')
+        .map(([id, value]) => ({ id, data: () => structuredClone(value) })),
+    });
+  };
 
   // Saves run one at a time. After a conflict, only this document is reapplied to the newer copy.
   function set(id, value) {
     writes++;
     const run = queue.then(async () => {
       for (let attempt = 0; attempt < 3; attempt++) {
-        const next = { ...data, [id]: value };
+        const merged = merge(id, value), next = { ...data, [id]: merged };
         try {
           ({ sha } = await call('PUT', { data: next, sha }));
           data = next;
+          seen[id] = value;
+          if (merged !== value) setTimeout(emit, 0);
           return;
         } catch (error) {
           if (error.code !== 'conflict') throw error;
