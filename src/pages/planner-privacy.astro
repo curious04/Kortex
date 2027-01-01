@@ -1,0 +1,23 @@
+---
+export const prerender = true;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kortex Planner Privacy</title>
+    <style>
+      body { max-width: 46rem; margin: 3rem auto; padding: 0 1rem; font: 1rem/1.6 system-ui, sans-serif; color: #222; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Kortex Planner privacy</h1>
+      <p>Kortex Planner is a personal planner operated by its owner. Its calendar sync uses Google Calendar access to read, create, update and delete events on the calendar selected by the owner.</p>
+      <p>The sync stores event details and their links in the owner's private GitHub repository. GitHub Actions runs the sync; GitHub stores its Google authorization credentials as Actions secrets. Planner data is served through Vercel. Google, GitHub and Vercel process data as necessary to provide their services.</p>
+      <p>The owner can stop syncing by disabling the GitHub Actions workflow and revoke access in their Google Account's third-party connections. The owner can delete the stored planner data and Actions secrets from the private repository; existing Git history may retain earlier copies.</p>
+      <p>Contact: <a href="mailto:hrithikks10@gmail.com">hrithikks10@gmail.com</a>.</p>
+    </main>
+  </body>
+</html>
